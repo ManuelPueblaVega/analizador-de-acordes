@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChordScope — Analizador de Acordes</title>
+  <style>
+    /* ==========================================================
+       UI inspirado en klang.io: minimal, oscuro, neon + glass
+       ========================================================== */
+    :root{
+      --bg:#07090f;           /* base muy oscura */
+      --ink:#e6e8ee;          /* texto principal */
+      --muted:#9aa3b2;        /* texto secundario */
+      --panel:rgba(13,18,32,.5); /* glass */
+      --stroke:rgba(145,160,196,.22);
+      --brand1:#6ee7ff;       /* cian neon */
+      --brand2:#a78bfa;       /* violeta neon */
+      --accent:#00ffbf;       /* verde-azul neon */
+      --danger:#ef4444;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;color:var(--ink);font:14px/1.5 Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:radial-gradient(1200px 800px at 20% -10%, rgba(103,232,249,.15), transparent 60%),radial-gradient(1000px 700px at 110% 10%, rgba(167,139,250,.12), transparent 60%),linear-gradient(180deg,#05070c,#0a0f1c 50%,#05070c);}
+
+    /* —— Header tipo barra superior minimal —— */
+    header{position:sticky;top:0;z-index:5;backdrop-filter:blur(10px);background:linear-gradient(180deg, rgba(15,18,30,.7), rgba(15,18,30,.35));border-bottom:1px solid var(--stroke);padding:14px 18px;display:flex;align-items:center;gap:14px}
+    .logo{width:12px;height:12px;border-radius:2px;background:conic-gradient(from 180deg, var(--brand1), var(--brand2), var(--accent), var(--brand1));box-shadow:0 0 20px rgba(110,231,255,.35)}
+    .title{margin:0;font-size:13px;letter-spacing:.18em;text-transform:uppercase;font-weight:800;background:linear-gradient(90deg,var(--brand1),var(--brand2));-webkit-background-clip:text;background-clip:text;color:transparent}
+    .sub{margin-left:auto;color:var(--muted);font-size:12px}
+
+    /* —— Contenedor principal —— */
+    main{max-width:1200px;margin:24px auto;padding:0 16px 64px;display:grid;gap:16px;grid-template-columns:1.2fr .8fr}
+    @media (max-width:1000px){main{grid-template-columns:1fr}}
+
+    /* —— Panel glass con borde glow —— */
+    .panel{position:relative;background:var(--panel);border:1px solid var(--stroke);border-radius:20px;overflow:hidden}
+    .panel::before{content:"";position:absolute;inset:-1px;border-radius:20px;padding:1px;background:linear-gradient(135deg, rgba(110,231,255,.25), rgba(167,139,250,.25));-webkit-mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+    .section{padding:16px}
+    .section h2{margin:0 0 12px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+    /* —— Dropzone estilo cápsula —— */
+    .drop{border:1px dashed rgba(153,170,204,.35);border-radius:16px;padding:26px;text-align:center;color:var(--muted);background:linear-gradient(180deg, rgba(17,24,39,.35), rgba(17,24,39,.15));transition:.25s}
+    .drop strong{color:#cfe6ff}
+    .drop.drag{background:linear-gradient(180deg, rgba(23,37,84,.5), rgba(17,24,39,.2));border-color:rgba(110,231,255,.7);box-shadow:0 0 0 2px rgba(110,231,255,.25), 0 0 40px rgba(110,231,255,.12) inset}
+    
+    .loading-overlay { display: none; position: absolute; inset: 0; background: rgba(7, 9, 15, 0.8); backdrop-filter: blur(4px); justify-content: center; align-items: center; text-align: center; z-index: 10; flex-direction: column; }
+    .loading-overlay p { margin-top: 10px; }
+
+    /* —— Botones tipo pastilla neon —— */
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px; align-items: center;}
+    .btn, button{cursor:pointer;border-radius:999px;border:1px solid var(--stroke);padding:10px 14px;background:rgba(17,24,39,.35);color:var(--ink);transition:.2s; font-family: inherit; font-size: 14px;}
+    .btn:hover, button:hover{border-color:rgba(167,139,250,.55)}
+    .primary{background:linear-gradient(90deg,var(--brand1),var(--brand2));border:none;color:#041017;font-weight:800;letter-spacing:.04em}
+    button:disabled{opacity:.55;cursor:not-allowed}
+    input[type="file"]{display:none}
+
+    /* —— Barra de progreso neon —— */
+    .progress{height:10px;border-radius:999px;background:rgba(7,12,22,.8);border:1px solid var(--stroke);overflow:hidden}
+    .bar{height:100%;width:0;background:linear-gradient(90deg,var(--brand1),var(--brand2));box-shadow:0 0 18px rgba(110,231,255,.35); transition: width 0.2s ease-out;}
+
+    /* —— Chips y timeline —— */
+    .chips{display:flex;gap:8px;flex-wrap:wrap}
+    .chip{padding:6px 12px;border-radius:999px;background:rgba(19,25,42,.6);border:1px solid var(--stroke);font-size:12px;color:#cfe6ff}
+
+    .timeline{min-height:54px;border-radius:14px;border:1px solid var(--stroke);background:linear-gradient(180deg, rgba(10,16,28,.9), rgba(10,16,28,.6));display:flex;overflow:hidden}
+    .seg{height:54px;display:flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:.02em;border-right:1px solid rgba(120,140,180,.15);color:#d9e7ff;user-select:none; cursor: pointer; transition: background .2s;}
+    .seg:nth-child(odd){background:linear-gradient(180deg, rgba(16,24,40,.75), rgba(16,24,40,.45))}
+    .seg.active{outline:2px solid rgba(110,231,255,.6);box-shadow:inset 0 0 0 1px rgba(110,231,255,.2), 0 0 0 2px rgba(110,231,255,.12); background: linear-gradient(180deg, rgba(110,231,255,.15), rgba(167,139,250,.15));}
+    .seg:hover { background: rgba(255,255,255,0.08); }
+
+    /* —— Tabla —— */
+    .list{max-height:200px;overflow:auto;border:1px solid var(--stroke);border-radius:14px}
+    table{width:100%;border-collapse:collapse;background:rgba(12,18,30,.6)}
+    th,td{padding:10px;border-bottom:1px solid rgba(120,140,180,.12)}
+    th{position:sticky;top:0;background:linear-gradient(180deg, rgba(14,22,38,.9), rgba(14,22,38,.75));backdrop-filter: blur(5px);text-align:left;font-size:12px;color:#b9c7db}
+    .mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace}
+
+    /* —— Visualizador —— */
+    .vizwrap{position:relative;border:1px solid var(--stroke);border-radius:16px;overflow:hidden;background:linear-gradient(180deg, rgba(9,14,25,.8), rgba(9,14,25,.5))}
+    #viz{display:block;width:100%;height:160px}
+    .small{font-size:12px;color:var(--muted)}
+
+    /* NUEVO: Visualizador Interactivo */
+    .live-display { display: flex; gap: 12px; margin-bottom: 12px; }
+    .current-chord-display { flex: 1; text-align: center; background: linear-gradient(180deg, rgba(16,24,40,.9), rgba(16,24,40,.6)); border: 1px solid var(--stroke); border-radius: 16px; padding: 16px 12px; }
+    .current-chord-display .label { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: .1em; }
+    .current-chord-display .chord { font-size: 48px; font-weight: 800; line-height: 1.1; color: var(--brand1); text-shadow: 0 0 20px rgba(110,231,255,.5), 0 0 5px rgba(110,231,255,.8); }
+    .next-chord-display { flex: 0 0 100px; text-align: center; background: rgba(10,16,28,.8); border: 1px solid var(--stroke); border-radius: 16px; padding: 10px; }
+    .next-chord-display .label { font-size: 10px; text-transform: uppercase; color: var(--muted); }
+    .next-chord-display .chord { font-size: 24px; font-weight: 700; color: var(--muted); }
+    #lyrics-area { width: 100%; height: 150px; background: rgba(10,16,28,.8); border: 1px solid var(--stroke); border-radius: 14px; padding: 12px; color: var(--ink); font-family: inherit; font-size: 14px; resize: vertical; margin-bottom: 12px; }
+    #lyrics-area::placeholder { color: var(--muted); }
+
+
+    footer{opacity:.6;text-align:center;margin-top:14px;font-size:12px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo" aria-hidden="true"></div>
+    <h1 class="title">ChordScope · Analizador</h1>
+    <div class="sub">Demo local — M/m por cromas</div>
+  </header>
+
+  <main>
+    <!-- Columna izquierda -->
+    <section class="panel section">
+      <h2>Entrada</h2>
+      <div id="drop" class="drop">
+        <p><strong>Arrastra tu canción</strong> o
+          <label class="btn" for="file">selecciónala</label>
+          <input id="file" type="file" accept="audio/*" />
+        </p>
+        <p class="small">MP3, WAV, M4A, OGG… (procesamiento local en tu navegador).</p>
+      </div>
+      <div class="controls">
+        <audio id="player" controls preload="metadata"></audio>
+        <button id="analyzeBtn" class="primary" disabled>Analizar acordes</button>
+        <button id="exportCsvBtn" disabled>Exportar CSV</button>
+        <button id="exportTxtBtn" disabled>Exportar TXT</button>
+      </div>
+      <div class="progress" style="margin-top:12px"><div id="bar" class="bar"></div></div>
+      <div id="meta" class="chips" style="margin-top:10px"></div>
+      <div class="vizwrap" style="margin-top:12px">
+        <canvas id="viz"></canvas>
+      </div>
+      <p class="small" style="margin-top:8px">Tip: si ves muchos <span style="color:#cfe6ff">N</span> (sin acorde), prueba con otro archivo o ajusta ventana/solape en el código.</p>
+    </section>
+
+    <!-- Columna derecha -->
+    <section class="panel section">
+      <div class="loading-overlay" id="results-loading">
+          <p>Analizando acordes, por favor espera...</p>
+      </div>
+      <h2>Visualizador Interactivo</h2>
+
+      <!-- NUEVO: Display de Acorde en Vivo -->
+      <div class="live-display">
+        <div class="current-chord-display">
+          <div class="label">Acorde Actual</div>
+          <div class="chord" id="current-chord">-</div>
+        </div>
+        <div class="next-chord-display">
+          <div class="label">Siguiente</div>
+          <div class="chord" id="next-chord">-</div>
+        </div>
+      </div>
+      
+      <!-- NUEVO: Area para Letras -->
+      <textarea id="lyrics-area" placeholder="Pega aquí la letra de la canción para seguirla mientras se reproduce..."></textarea>
+
+      <div id="timeline" class="timeline"></div>
+      <p class="small" style="margin-top:6px; margin-bottom: 12px;">Haz clic en un segmento para saltar a ese momento.</p>
+
+      <div class="section" style="padding:4px 0 0">
+        <h2>Detalle de Acordes</h2>
+        <div class="chips" id="summary" style="margin-bottom: 12px;"></div>
+        <div class="list">
+          <table>
+            <thead><tr><th>Inicio (s)</th><th>Fin (s)</th><th>Acorde</th><th>Conf.</th></tr></thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <footer style="padding-top:12px;">UI inspirada en estética tipo klang; motor: Web Audio + Goertzel + cromas (M/m).</footer>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // ========= Referencias a elementos del DOM =========
+      const fileInput = document.getElementById('file');
+      const dropEl = document.getElementById('drop');
+      const player = document.getElementById('player');
+      const analyzeBtn = document.getElementById('analyzeBtn');
+      const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const exportTxtBtn = document.getElementById('exportTxtBtn');
+      const bar = document.getElementById('bar');
+      const meta = document.getElementById('meta');
+      const summary = document.getElementById('summary');
+      const timeline = document.getElementById('timeline');
+      const tableBody = document.getElementById('tableBody');
+      const viz = document.getElementById('viz');
+      const resultsLoading = document.getElementById('results-loading');
+      // NUEVO: Referencias al visualizador interactivo
+      const currentChordEl = document.getElementById('current-chord');
+      const nextChordEl = document.getElementById('next-chord');
+      const lyricsArea = document.getElementById('lyrics-area');
+
+      // ========= Estado de la aplicación =========
+      let audioBuffer = null;
+      let segments = [];
+      let audioContext = null;
+      let mediaElementSource = null;
+      let analyser = null;
+      let vizRAF = null;
+      let timelineRAF = null;
+
+      // =======================================================================
+      //  WORKER DE ANÁLISIS - Mueve el trabajo pesado a un hilo secundario
+      // =======================================================================
+      const workerCode = `
+        const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+        const MAJOR_TEMPLATE = [1,0,0,0,1,0,0,1,0,0,0,0];
+        const MINOR_TEMPLATE = [1,0,0,1,0,0,0,1,0,0,0,0];
+
+        function hzToMidi(f) { return 69 + 12 * Math.log2(f / 440); }
+        function hann(n, N) { return 0.5 * (1 - Math.cos(2 * Math.PI * n / (N - 1))); }
+        function dot(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
+        function circularShift(arr, shift) {
+            const n = arr.length, out = new Float32Array(n);
+            for (let i = 0; i < n; i++) out[(i + shift) % n] = arr[i];
+            return out;
+        }
+
+        function goertzelPower(frame, k, N) {
+            let s_prev = 0, s_prev2 = 0;
+            const w = 2 * Math.PI * k / N, coeff = 2 * Math.cos(w);
+            for (let n = 0; n < N; n++) {
+                const s = frame[n] + coeff * s_prev - s_prev2;
+                s_prev2 = s_prev;
+                s_prev = s;
+            }
+            const real = s_prev - s_prev2 * Math.cos(w), imag = s_prev2 * Math.sin(w);
+            return real * real + imag * imag;
+        }
+
+        function computeChromaGoertzel(frame, fs) {
+            const N = frame.length, chroma = new Float32Array(12);
+            const windowed = new Float32Array(N);
+            for (let n = 0; n < N; n++) windowed[n] = frame[n] * hann(n, N);
+            
+            const fmin = 65, fmax = 2000;
+            for (let f = fmin; f <= fmax; f *= Math.pow(2, 1 / 12)) {
+                const k = Math.round(f * N / fs);
+                if (k <= 0 || k >= N) continue;
+                const p = goertzelPower(windowed, k, N);
+                const midi = Math.round(hzToMidi(f));
+                const pc = ((midi % 12) + 12) % 12;
+                chroma[pc] += p;
+            }
+            const sum = chroma.reduce((a, b) => a + b, 0) || 1;
+            for (let i = 0; i < 12; i++) chroma[i] /= sum;
+            return chroma;
+        }
+
+        function bestChordFromChroma(c) {
+            let best = { label: 'N', score: 0 };
+            for (let root = 0; root < 12; root++) {
+                const sMaj = dot(c, circularShift(MAJOR_TEMPLATE, root));
+                const sMin = dot(c, circularShift(MINOR_TEMPLATE, root));
+                if (sMaj > best.score) best = { label: NOTE_NAMES[root], score: sMaj, quality: 'maj' };
+                if (sMin > best.score) best = { label: NOTE_NAMES[root] + "m", score: sMin, quality: 'min' };
+            }
+            return best.score < 0.12 ? { label: 'N', score: best.score, quality: 'none' } : best;
+        }
+        
+        function medianLabeling(labels, winsize) {
+            const out = new Array(labels.length), half = Math.floor(winsize / 2);
+            for (let i = 0; i < labels.length; i++) {
+                const start = Math.max(0, i - half), end = Math.min(labels.length - 1, i + half);
+                const freq = new Map();
+                for (let j = start; j <= end; j++) freq.set(labels[j], (freq.get(labels[j]) || 0) + 1);
+                let bestLbl = null, bestCnt = -1;
+                for (const [k, v] of freq) { if (v > bestCnt) { bestCnt = v; bestLbl = k; } }
+                out[i] = bestLbl;
+            }
+            return out;
+        }
+
+        function mergeSegments(labels, times, scores) {
+            const segs = [];
+            if (labels.length === 0) return segs;
+            let cur = { label: labels[0], t0: times[0], t1: times[1] || times[0] + 0.5, score: scores[0] || 0 };
+            for (let i = 1; i < labels.length; i++) {
+                if (labels[i] === cur.label) {
+                    cur.t1 = times[i + 1] || times[i] + 0.5;
+                    cur.score = Math.max(cur.score, scores[i] || 0);
+                } else {
+                    segs.push({ ...cur });
+                    cur = { label: labels[i], t0: times[i], t1: times[i + 1] || times[i] + 0.5, score: scores[i] || 0 };
+                }
+            }
+            segs.push(cur);
+            return segs;
+        }
+
+        self.onmessage = (e) => {
+            const { audioData, sampleRate } = e.data;
+            const hopSec = 0.2, winSec = 0.6;
+            const N = Math.floor(winSec * sampleRate), hop = Math.floor(hopSec * sampleRate);
+
+            const frames = [], times = [];
+            for (let start = 0; start + N <= audioData.length; start += hop) {
+                const frame = audioData.subarray(start, start + N);
+                let mx = 1e-9;
+                for (let i = 0; i < frame.length; i++) mx = Math.max(mx, Math.abs(frame[i]));
+                const copy = new Float32Array(N);
+                for (let i = 0; i < N; i++) copy[i] = frame[i] / mx;
+                frames.push(copy);
+                times.push(start / sampleRate);
+            }
+
+            const labels = [], scores = [];
+            for (let i = 0; i < frames.length; i++) {
+                if (i % 10 === 0) { // Enviar progreso más seguido
+                    self.postMessage({ type: 'progress', value: i / frames.length });
+                }
+                const chroma = computeChromaGoertzel(frames[i], sampleRate);
+                const { label, score } = bestChordFromChroma(chroma);
+                labels.push(label);
+                scores.push(score);
+            }
+            
+            const smooth = medianLabeling(labels, 5);
+            const finalSegments = mergeSegments(smooth, times, scores);
+
+            self.postMessage({ type: 'complete', data: finalSegments });
+        };
+      `;
+      const workerBlob = new Blob([workerCode], { type: 'application/javascript' });
+      const analysisWorker = new Worker(URL.createObjectURL(workerBlob));
+      
+      // ========= Manejo de la UI =========
+      const setProgress = (p) => { bar.style.width = (100 * p).toFixed(1) + '%'; };
+      const createChip = (text) => { const el = document.createElement('span'); el.className = 'chip'; el.textContent = text; return el; };
+      const setMeta = (chips) => { meta.innerHTML = ''; chips.forEach(c => meta.appendChild(createChip(c))); };
+      const prettyTime = (t) => { const m = Math.floor(t / 60); const s = (t % 60).toFixed(2).padStart(5, '0'); return `${m}:${s}`; };
+      
+      const setControlsState = (isAnalyzing) => {
+        analyzeBtn.disabled = isAnalyzing;
+        fileInput.disabled = isAnalyzing;
+        dropEl.style.pointerEvents = isAnalyzing ? 'none' : 'auto';
+        dropEl.style.opacity = isAnalyzing ? 0.6 : 1;
+        analyzeBtn.textContent = isAnalyzing ? 'Analizando...' : 'Analizar acordes';
+        resultsLoading.style.display = isAnalyzing ? 'flex' : 'none';
+        if (!isAnalyzing && segments.length > 0) {
+          exportCsvBtn.disabled = false;
+          exportTxtBtn.disabled = false;
+        } else {
+          exportCsvBtn.disabled = true;
+          exportTxtBtn.disabled = true;
+        }
+      };
+      
+      const renderResults = () => {
+        // Resumen de acordes (chips)
+        const totalDuration = segments.reduce((a, s) => a + (s.t1 - s.t0), 0) || 1;
+        const chordDurations = new Map();
+        segments.forEach(s => chordDurations.set(s.label, (chordDurations.get(s.label) || 0) + (s.t1 - s.t0)));
+        const topChords = [...chordDurations.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+        summary.innerHTML = '';
+        topChords.forEach(([label, duration]) => summary.appendChild(createChip(`${label} · ${(100 * duration / totalDuration).toFixed(1)}%`)));
+
+        // Timeline
+        timeline.innerHTML = '';
+        segments.forEach((s) => {
+            const el = document.createElement('div');
+            el.className = 'seg';
+            el.style.width = `${100 * (s.t1 - s.t0) / totalDuration}%`;
+            el.title = `${s.label} (${prettyTime(s.t0)}–${prettyTime(s.t1)})`;
+            el.textContent = s.label.length < 5 ? s.label : s.label.slice(0, 3) + '…';
+            el.dataset.t0 = s.t0;
+            el.addEventListener('click', () => { if (player.src) { player.currentTime = parseFloat(el.dataset.t0); player.play(); }});
+            timeline.appendChild(el);
+        });
+
+        // Tabla de detalle
+        const fragment = document.createDocumentFragment();
+        segments.forEach(s => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td class="mono">${s.t0.toFixed(2)}</td><td class="mono">${s.t1.toFixed(2)}</td><td>${s.label}</td><td class="mono">${(100 * s.score).toFixed(1)}%</td>`;
+            fragment.appendChild(tr);
+        });
+        tableBody.innerHTML = '';
+        tableBody.appendChild(fragment);
+
+        exportCsvBtn.disabled = exportTxtBtn.disabled = segments.length === 0;
+      };
+
+      // ========= Exportación =========
+      const exportData = (content, type, filename) => {
+        const blob = new Blob([content], { type });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(a.href);
+      };
+      exportCsvBtn.addEventListener('click', () => {
+        const rows = [["start_sec", "end_sec", "chord", "confidence"], ...segments.map(s => [s.t0.toFixed(3), s.t1.toFixed(3), s.label, s.score.toFixed(4)])];
+        const csv = rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
+        exportData(csv, 'text/csv;charset=utf-8;', 'chords.csv');
+      });
+      exportTxtBtn.addEventListener('click', () => {
+        const lines = segments.map(s => `${prettyTime(s.t0)} - ${prettyTime(s.t1)}\t${s.label}`);
+        exportData(lines.join('\n'), 'text/plain;charset=utf-8;', 'chords.txt');
+      });
+
+      // ========= Visualizador y Audio =========
+      const setupAudioGraph = () => {
+        if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        if (mediaElementSource) { try { mediaElementSource.disconnect(); } catch (e) {} }
+        mediaElementSource = audioContext.createMediaElementSource(player);
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0.85;
+        mediaElementSource.connect(analyser);
+        analyser.connect(audioContext.destination);
+      };
+
+      const drawViz = () => {
+        if (!analyser || !viz.isConnected) { cancelAnimationFrame(vizRAF); vizRAF = null; return; }
+        const dpr = window.devicePixelRatio || 1;
+        const W = viz.clientWidth, H = viz.clientHeight;
+        if (viz.width !== W * dpr) viz.width = W * dpr;
+        if (viz.height !== H * dpr) viz.height = H * dpr;
+        
+        const g = viz.getContext('2d');
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.clearRect(0, 0, W, H);
+
+        const bins = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(bins);
+        const nBars = 96;
+        const step = Math.floor(bins.length / nBars);
+        const pad = 14;
+        const w = (W - pad * 2) / nBars;
+        const hMax = H - 18;
+        
+        for (let i = 0; i < nBars; i++) {
+            const v = bins[i * step] / 255;
+            const h = v * hMax;
+            const x = pad + i * w;
+            const y = H - h - 10;
+            const grd = g.createLinearGradient(0, y, 0, H);
+            grd.addColorStop(0, 'rgba(110,231,255,.9)');
+            grd.addColorStop(1, 'rgba(167,139,250,.4)');
+            g.fillStyle = grd;
+            g.fillRect(x + 1, y, w - 2, h);
+        }
+        vizRAF = requestAnimationFrame(drawViz);
+      };
+
+      // MODIFICADO: Ahora actualiza el visualizador de acordes también
+      const updateTimelineHighlight = () => {
+        if (player.paused || segments.length === 0) {
+            timelineRAF = requestAnimationFrame(updateTimelineHighlight);
+            return;
+        }
+
+        const t = player.currentTime;
+        const children = timeline.children;
+        let activeFound = false;
+
+        for (let i = 0; i < segments.length; i++) {
+            const s = segments[i];
+            const isActive = t >= s.t0 && t < s.t1;
+            children[i].classList.toggle('active', isActive);
+
+            if (isActive) {
+                currentChordEl.textContent = s.label;
+                // Mostrar el siguiente acorde
+                const nextSegment = segments[i + 1];
+                nextChordEl.textContent = nextSegment ? nextSegment.label : '-';
+                activeFound = true;
+            }
+        }
+        // Si no se encontró ninguno (ej. al inicio o final), limpiar display
+        if (!activeFound) {
+            const firstChord = segments[0] ? segments[0].label : '-';
+             if(t < segments[0].t0) {
+                currentChordEl.textContent = '...';
+                nextChordEl.textContent = firstChord;
+             }
+        }
+        timelineRAF = requestAnimationFrame(updateTimelineHighlight);
+      };
+      
+      player.addEventListener('play', async () => {
+          if (audioContext && audioContext.state === 'suspended') await audioContext.resume();
+          if (!vizRAF) vizRAF = requestAnimationFrame(drawViz);
+          if (!timelineRAF) timelineRAF = requestAnimationFrame(updateTimelineHighlight);
+      });
+      player.addEventListener('pause', () => {
+        cancelAnimationFrame(vizRAF); vizRAF = null;
+        cancelAnimationFrame(timelineRAF); timelineRAF = null;
+      });
+      player.addEventListener('ended', () => {
+        cancelAnimationFrame(vizRAF); vizRAF = null;
+        cancelAnimationFrame(timelineRAF); timelineRAF = null;
+      });
+
+      // ========= Carga de Archivo =========
+      const handleFile = async (file) => {
+          if (!file || !file.type.startsWith('audio/')) {
+              alert('Por favor, selecciona un archivo de audio válido.');
+              return;
+          }
+          const url = URL.createObjectURL(file);
+          player.src = url;
+          setMeta([`Archivo: ${file.name}`, `Tamaño: ${(file.size / 1e6).toFixed(2)} MB`]);
+          
+          if (!audioContext) setupAudioGraph();
+
+          try {
+              const buffer = await file.arrayBuffer();
+              audioBuffer = await audioContext.decodeAudioData(buffer);
+              setMeta([`Archivo: ${file.name}`, `SR: ${audioBuffer.sampleRate} Hz`, `Duración: ${audioBuffer.duration.toFixed(2)} s`]);
+              analyzeBtn.disabled = false;
+          } catch (err) {
+              console.error(err);
+              setMeta([`Error al decodificar: ${file.name}`]);
+              alert('No se pudo decodificar el audio. Prueba con otro formato (p. ej., WAV/MP3).');
+              audioBuffer = null;
+              analyzeBtn.disabled = true;
+          }
+      };
+
+      dropEl.addEventListener('dragover', e => { e.preventDefault(); dropEl.classList.add('drag'); });
+      dropEl.addEventListener('dragleave', () => dropEl.classList.remove('drag'));
+      dropEl.addEventListener('drop', e => { e.preventDefault(); dropEl.classList.remove('drag'); if(e.dataTransfer.files) handleFile(e.dataTransfer.files[0]); });
+      fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+      // ========= Lógica de Análisis (con Worker) =========
+      analyzeBtn.addEventListener('click', () => {
+        if (!audioBuffer) { alert('Primero carga un archivo de audio.'); return; }
+        
+        setControlsState(true);
+        setProgress(0);
+        summary.innerHTML = '';
+        timeline.innerHTML = '';
+        tableBody.innerHTML = '';
+        currentChordEl.textContent = '-';
+        nextChordEl.textContent = '-';
+
+
+        const channelData = audioBuffer.getChannelData(0);
+        
+        analysisWorker.postMessage({
+            audioData: channelData,
+            sampleRate: audioBuffer.sampleRate
+        });
+      });
+
+      // Escuchamos los mensajes del worker
+      analysisWorker.onmessage = (e) => {
+        const { type, value, data } = e.data;
+        if (type === 'progress') {
+          setProgress(value);
+        } else if (type === 'complete') {
+          segments = data;
+          setProgress(1);
+          renderResults();
+          setControlsState(false);
+        }
+      };
+      
+    });
+  </script>
+</body>
+</html>
+
