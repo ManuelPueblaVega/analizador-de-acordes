@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ChordScope — Analizador de Acordes</title>
+  <title>Brotes Musicales - Analizador de Acordes</title>
   <style>
     /* ==========================================================
        UI inspirado en klang.io: minimal, oscuro, neon + glass
@@ -89,8 +89,6 @@
     .next-chord-display { flex: 0 0 100px; text-align: center; background: rgba(10,16,28,.8); border: 1px solid var(--stroke); border-radius: 16px; padding: 10px; }
     .next-chord-display .label { font-size: 10px; text-transform: uppercase; color: var(--muted); }
     .next-chord-display .chord { font-size: 24px; font-weight: 700; color: var(--muted); }
-    #lyrics-area { width: 100%; height: 150px; background: rgba(10,16,28,.8); border: 1px solid var(--stroke); border-radius: 14px; padding: 12px; color: var(--ink); font-family: inherit; font-size: 14px; resize: vertical; margin-bottom: 12px; }
-    #lyrics-area::placeholder { color: var(--muted); }
 
 
     footer{opacity:.6;text-align:center;margin-top:14px;font-size:12px;color:var(--muted)}
@@ -99,7 +97,7 @@
 <body>
   <header>
     <div class="logo" aria-hidden="true"></div>
-    <h1 class="title">ChordScope · Analizador</h1>
+    <h1 class="title">Brotes Musicales · Analizador de Acordes</h1>
     <div class="sub">Demo local — M/m por cromas</div>
   </header>
 
@@ -147,9 +145,6 @@
         </div>
       </div>
       
-      <!-- NUEVO: Area para Letras -->
-      <textarea id="lyrics-area" placeholder="Pega aquí la letra de la canción para seguirla mientras se reproduce..."></textarea>
-
       <div id="timeline" class="timeline"></div>
       <p class="small" style="margin-top:6px; margin-bottom: 12px;">Haz clic en un segmento para saltar a ese momento.</p>
 
@@ -163,7 +158,7 @@
           </table>
         </div>
       </div>
-      <footer style="padding-top:12px;">UI inspirada en estética tipo klang; motor: Web Audio + Goertzel + cromas (M/m).</footer>
+      <footer style="padding-top:12px;">Creado por Manuel Puebla con fines educativos</footer>
     </section>
   </main>
 
@@ -186,7 +181,6 @@
       // NUEVO: Referencias al visualizador interactivo
       const currentChordEl = document.getElementById('current-chord');
       const nextChordEl = document.getElementById('next-chord');
-      const lyricsArea = document.getElementById('lyrics-area');
 
       // ========= Estado de la aplicación =========
       let audioBuffer = null;
@@ -563,4 +557,3 @@
   </script>
 </body>
 </html>
-
