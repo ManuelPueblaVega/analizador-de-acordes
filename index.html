@@ -31,7 +31,12 @@
 
     /* —— Contenedor principal —— */
     main{max-width:1200px;margin:24px auto;padding:0 16px 64px;display:grid;gap:16px;grid-template-columns:1.2fr .8fr}
-    @media (max-width:1000px){main{grid-template-columns:1fr}}
+    @media (max-width:1000px){
+      main{
+        grid-template-columns:1fr;
+        padding: 0 16px 32px;
+      }
+    }
 
     /* —— Panel glass con borde glow —— */
     .panel{position:relative;background:var(--panel);border:1px solid var(--stroke);border-radius:20px;overflow:hidden}
@@ -70,7 +75,7 @@
     .seg:hover { background: rgba(255,255,255,0.08); }
 
     /* —— Tabla —— */
-    .list{max-height:200px;overflow:auto;border:1px solid var(--stroke);border-radius:14px}
+    .list{max-height:200px;overflow-y:auto;overflow-x:auto;border:1px solid var(--stroke);border-radius:14px}
     table{width:100%;border-collapse:collapse;background:rgba(12,18,30,.6)}
     th,td{padding:10px;border-bottom:1px solid rgba(120,140,180,.12)}
     th{position:sticky;top:0;background:linear-gradient(180deg, rgba(14,22,38,.9), rgba(14,22,38,.75));backdrop-filter: blur(5px);text-align:left;font-size:12px;color:#b9c7db}
@@ -92,6 +97,33 @@
 
 
     footer{opacity:.6;text-align:center;margin-top:14px;font-size:12px;color:var(--muted)}
+    
+    /* ==== Optimizaciones para Móviles ==== */
+    @media (max-width: 640px) {
+        .controls {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        audio {
+            width: 100%;
+        }
+        .live-display {
+            flex-direction: column;
+        }
+        .current-chord-display .chord {
+            font-size: 40px;
+        }
+        .next-chord-display {
+            flex-basis: auto;
+            padding: 12px;
+        }
+        .section {
+            padding: 12px;
+        }
+        h2 {
+          font-size: 11px;
+        }
+    }
   </style>
 </head>
 <body>
@@ -158,7 +190,6 @@
           </table>
         </div>
       </div>
-      <footer style="padding-top:12px;">Creado por Manuel Puebla con fines educativos</footer>
     </section>
   </main>
 
